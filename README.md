@@ -6,9 +6,9 @@ Statische Web-App zur Arbeitszeiterfassung auf Basis des bisherigen Excel-Makros
 
 - Eingabe von `Kommt` und `Geht`
 - Optionaler zweiter Zeitblock
-- Eintragen von `Urlaub` und `Gleittag`, auch fuer mehrere Tage auf einmal
-- Mehrtages-Eintraege fuer Urlaub/Gleittag speichern nur Montag bis Freitag
-- Monats-Kalender mit farblicher Anzeige von Urlaub und Gleittagen
+- Eintragen von `Urlaub`, `Gleittag` und `Krank`, auch fuer mehrere Tage auf einmal
+- Mehrtages-Eintraege fuer Urlaub/Gleittag/Krank speichern nur Montag bis Freitag
+- Monats-Kalender mit farblicher Anzeige von Urlaub, Gleittagen und Krankheitstagen
 - Berechnung der Gesamt-Anwesenheit
 - SAP-aehnliche Pausenbewertung passend zu den geprueften ESS-Beispielen
 - Netto-Zeit wird ab mehr als `9,99 h` rot hervorgehoben

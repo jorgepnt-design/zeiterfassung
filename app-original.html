@@ -420,7 +420,7 @@
 
     .overview {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: 10px;
       padding: 14px 18px;
       border-bottom: 1px solid var(--line);
@@ -499,6 +499,10 @@
       background: #d97706;
     }
 
+    .legend-dot.sick {
+      background: #dc2626;
+    }
+
     .calendar-grid {
       display: grid;
       grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -544,6 +548,12 @@
       background: #fff7e8;
       border-color: #f3c779;
       color: #7a4b0f;
+    }
+
+    .calendar-day.sick {
+      background: #fef2f2;
+      border-color: #fca5a5;
+      color: #7f1d1d;
     }
 
     .calendar-day.mixed {
@@ -731,6 +741,12 @@
       border-color: #f3c779;
     }
 
+    .type-badge.sick {
+      background: #fef2f2;
+      color: #b91c1c;
+      border-color: #fecaca;
+    }
+
     .row-actions {
       display: flex;
       gap: 8px;
@@ -896,7 +912,7 @@
         <p class="subtitle">Arbeitszeiten eintragen, Pausenabzug berechnen und als Excel-kompatible CSV exportieren.</p>
       </div>
       <div class="toolbar">
-        <div class="build-info" id="buildInfo">Build 2026-07-09-1319</div>
+        <div class="build-info" id="buildInfo">Build 2026-11-03-1418</div>
         <div class="userbar" id="userBar"></div>
         <button class="btn btn-secondary" id="exportBtn" type="button" title="CSV herunterladen">Export CSV</button>
         <button class="btn btn-secondary" id="logoutBtn" type="button" title="Abmelden">Abmelden</button>
@@ -930,6 +946,7 @@
               <option value="work">Arbeitszeit</option>
               <option value="vacation">Urlaub</option>
               <option value="flex">Gleittag</option>
+              <option value="sick">Krank</option>
             </select>
           </div>
 
@@ -1306,12 +1323,14 @@
     function typeLabel(type) {
       if (type === "vacation") return "Urlaub";
       if (type === "flex") return "Gleittag";
+      if (type === "sick") return "Krank";
       return "Arbeitszeit";
     }
 
     function typeBadgeClass(type) {
       if (type === "vacation") return "vacation";
       if (type === "flex") return "flex";
+      if (type === "sick") return "sick";
       return "";
     }
 
@@ -1447,6 +1466,7 @@
       const workDays = new Set(completeEntries.map((entry) => entry.date)).size;
       const vacationDays = new Set(monthEntries.filter((entry) => entryType(entry) === "vacation").map((entry) => entry.date)).size;
       const flexDays = new Set(monthEntries.filter((entry) => entryType(entry) === "flex").map((entry) => entry.date)).size;
+      const sickDays = new Set(monthEntries.filter((entry) => entryType(entry) === "sick").map((entry) => entry.date)).size;
       const netTotal = round2(completeEntries.reduce((sum, entry) => sum + entryMetrics(entry).net, 0));
 
       monthOverview.innerHTML = `
@@ -1454,6 +1474,7 @@
         <div class="overview-item"><span>Arbeitstage</span><strong>${workDays}</strong></div>
         <div class="overview-item"><span>Urlaub</span><strong>${vacationDays}</strong></div>
         <div class="overview-item"><span>Gleittage</span><strong>${flexDays}</strong></div>
+        <div class="overview-item"><span>Krank</span><strong>${sickDays}</strong></div>
       `;
     }
 
@@ -1466,7 +1487,7 @@
 
       monthEntries.forEach((entry) => {
         const type = entryType(entry);
-        if (type !== "vacation" && type !== "flex") return;
+        if (type !== "vacation" && type !== "flex" && type !== "sick") return;
         if (!typeByDate.has(entry.date)) typeByDate.set(entry.date, new Set());
         typeByDate.get(entry.date).add(type);
       });
@@ -1480,21 +1501,15 @@
         const date = new Date(year, month - 1, day);
         const iso = toIsoDate(date);
         const types = typeByDate.get(iso) || new Set();
-        const hasVacation = types.has("vacation");
-        const hasFlex = types.has("flex");
+        const dayTypes = ["vacation", "flex", "sick"].filter((type) => types.has(type));
         const classes = ["calendar-day"];
-        const marks = [];
+        const marks = dayTypes.map(typeLabel);
 
         if (isWeekend(date)) classes.push("weekend");
-        if (hasVacation && hasFlex) {
+        if (dayTypes.length > 1) {
           classes.push("mixed");
-          marks.push("Urlaub", "Gleittag");
-        } else if (hasVacation) {
-          classes.push("vacation");
-          marks.push("Urlaub");
-        } else if (hasFlex) {
-          classes.push("flex");
-          marks.push("Gleittag");
+        } else if (dayTypes.length === 1) {
+          classes.push(dayTypes[0]);
         }
 
         return `
@@ -1511,6 +1526,7 @@
           <div class="calendar-legend">
             <span class="legend-item"><span class="legend-dot vacation"></span>Urlaub</span>
             <span class="legend-item"><span class="legend-dot flex"></span>Gleittag</span>
+            <span class="legend-item"><span class="legend-dot sick"></span>Krank</span>
           </div>
         </div>
         <div class="calendar-grid">
