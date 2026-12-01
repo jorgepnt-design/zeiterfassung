@@ -653,12 +653,22 @@
       font-weight: 700;
     }
 
+    .calendar-day {
+      min-width: 0;
+      overflow: hidden;
+      container-type: inline-size;
+    }
+
     .calendar-mark {
       display: block;
       margin-top: 6px;
-      font-size: 0.72rem;
+      font-size: 0.6rem;
+      font-size: min(0.72rem, 22cqw);
       font-weight: 900;
       line-height: 1.15;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: clip;
     }
 
     .open-banner {
@@ -935,15 +945,6 @@
     }
 
     @media (max-width: 520px) {
-      .calendar-day {
-        padding: 6px 4px;
-      }
-
-      .calendar-mark {
-        font-size: 0.6rem;
-        letter-spacing: -0.02em;
-      }
-
       .field-grid,
       .summary,
       .overview,
@@ -962,12 +963,9 @@
 
       .calendar-day {
         min-height: 48px;
-        padding: 5px;
+        padding: 5px 2px;
         font-size: 0.78rem;
-      }
-
-      .calendar-mark {
-        font-size: 0.66rem;
+        text-align: center;
       }
 
       .actions,
@@ -1019,7 +1017,7 @@
         <p class="subtitle">Arbeitszeiten eintragen, Pausenabzug berechnen und als Excel-kompatible CSV exportieren.</p>
       </div>
       <div class="toolbar">
-        <div class="build-info" id="buildInfo">Build 2026-12-01-1400</div>
+        <div class="build-info" id="buildInfo">Build 2026-12-01-1410</div>
         <div class="userbar" id="userBar"></div>
         <button class="btn btn-secondary" id="exportBtn" type="button" title="CSV herunterladen">Export CSV</button>
         <button class="btn btn-secondary" id="logoutBtn" type="button" title="Abmelden">Abmelden</button>
