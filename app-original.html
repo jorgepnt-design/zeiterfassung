@@ -1017,7 +1017,7 @@
         <p class="subtitle">Arbeitszeiten eintragen, Pausenabzug berechnen und als Excel-kompatible CSV exportieren.</p>
       </div>
       <div class="toolbar">
-        <div class="build-info" id="buildInfo">Build 2026-12-01-1410</div>
+        <div class="build-info" id="buildInfo">Build 2026-12-01-1440</div>
         <div class="userbar" id="userBar"></div>
         <button class="btn btn-secondary" id="exportBtn" type="button" title="CSV herunterladen">Export CSV</button>
         <button class="btn btn-secondary" id="logoutBtn" type="button" title="Abmelden">Abmelden</button>
@@ -1742,7 +1742,20 @@
       const months = new Set(entries.map((entry) => (entry.date || "").slice(0, 7)).filter(Boolean));
       months.add(isoToday().slice(0, 7));
       if (selectedMonth) months.add(selectedMonth);
-      const sortedMonths = [...months].sort();
+      // Durchgehende Liste: vom ersten Monat mit Einträgen bis mindestens 12 Monate voraus.
+      const known = [...months].sort();
+      const [nowYear, nowMonth] = isoToday().slice(0, 7).split("-").map(Number);
+      const ahead = toIsoDate(new Date(nowYear, nowMonth - 1 + 12, 1)).slice(0, 7);
+      const lastMonth = known[known.length - 1] > ahead ? known[known.length - 1] : ahead;
+      let [stepYear, stepMonth] = known[0].split("-").map(Number);
+      const sortedMonths = [];
+      for (let guard = 0; guard < 600; guard += 1) {
+        const value = `${stepYear}-${String(stepMonth).padStart(2, "0")}`;
+        sortedMonths.push(value);
+        if (value >= lastMonth) break;
+        stepMonth += 1;
+        if (stepMonth > 12) { stepMonth = 1; stepYear += 1; }
+      }
       monthFilter.innerHTML = sortedMonths
         .map((month) => `<option value="${month}" ${month === selectedMonth ? "selected" : ""}>${formatMonth(month)}</option>`)
         .join("");
