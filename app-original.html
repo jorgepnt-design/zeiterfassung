@@ -495,7 +495,7 @@
 
     .overview {
       display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
       gap: 10px;
       padding: 14px 18px;
       border-bottom: 1px solid var(--line);
@@ -578,6 +578,10 @@
       background: #dc2626;
     }
 
+    .legend-dot.holiday {
+      background: #6366f1;
+    }
+
     .calendar-grid {
       display: grid;
       grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -629,6 +633,12 @@
       background: #fef2f2;
       border-color: #fca5a5;
       color: #7f1d1d;
+    }
+
+    .calendar-day.holiday {
+      background: #eef2ff;
+      border-color: #a5b4fc;
+      color: #3730a3;
     }
 
     .calendar-day.mixed {
@@ -822,6 +832,12 @@
       border-color: #fecaca;
     }
 
+    .type-badge.holiday {
+      background: #eef2ff;
+      color: #3730a3;
+      border-color: #c7d2fe;
+    }
+
     .row-actions {
       display: flex;
       gap: 8px;
@@ -987,7 +1003,7 @@
         <p class="subtitle">Arbeitszeiten eintragen, Pausenabzug berechnen und als Excel-kompatible CSV exportieren.</p>
       </div>
       <div class="toolbar">
-        <div class="build-info" id="buildInfo">Build 2026-12-01-1330</div>
+        <div class="build-info" id="buildInfo">Build 2026-12-01-1345</div>
         <div class="userbar" id="userBar"></div>
         <button class="btn btn-secondary" id="exportBtn" type="button" title="CSV herunterladen">Export CSV</button>
         <button class="btn btn-secondary" id="logoutBtn" type="button" title="Abmelden">Abmelden</button>
@@ -1038,6 +1054,7 @@
               <option value="vacation">Urlaub</option>
               <option value="flex">Gleittag</option>
               <option value="sick">Krank</option>
+              <option value="holiday">Feiertag</option>
             </select>
           </div>
 
@@ -1238,13 +1255,14 @@
 
     // Veränderung des Gleitzeitsaldos je Tag ab dem Stichtag:
     // Arbeitstag = Netto minus 7,5 h Soll (Sa/So ohne Soll), Gleittag = minus 7,5 h,
-    // Urlaub, Krank und Tage ohne Eintrag verändern das Saldo nicht.
+    // Urlaub, Krank, Feiertag und Tage ohne Eintrag verändern das Saldo nicht;
+    // Arbeit an einem eingetragenen Feiertag zählt voll als Plus.
     function flexDeltaByDate() {
       const today = isoToday();
       const days = new Map();
       entries.forEach((entry) => {
         if (!entry.date || entry.date < flexSettings.baseDate || entry.date > today) return;
-        const day = days.get(entry.date) || { net: 0, worked: false, flex: false };
+        const day = days.get(entry.date) || { net: 0, worked: false, flex: false, holiday: false };
         if (isWorkEntry(entry)) {
           const metrics = entryMetrics(entry);
           if (metrics.complete) {
@@ -1253,13 +1271,15 @@
           }
         } else if (entryType(entry) === "flex") {
           day.flex = true;
+        } else if (entryType(entry) === "holiday") {
+          day.holiday = true;
         }
         days.set(entry.date, day);
       });
 
       const deltas = new Map();
       days.forEach((day, date) => {
-        const target = isWeekday(date) ? FLEX_DAILY_TARGET : 0;
+        const target = isWeekday(date) && !day.holiday ? FLEX_DAILY_TARGET : 0;
         if (day.worked) deltas.set(date, day.net - target);
         else if (day.flex) deltas.set(date, -target);
       });
@@ -1541,6 +1561,7 @@
       if (type === "vacation") return "Urlaub";
       if (type === "flex") return "Gleittag";
       if (type === "sick") return "Krank";
+      if (type === "holiday") return "Feiertag";
       return "Arbeitszeit";
     }
 
@@ -1548,6 +1569,7 @@
       if (type === "vacation") return "vacation";
       if (type === "flex") return "flex";
       if (type === "sick") return "sick";
+      if (type === "holiday") return "holiday";
       return "";
     }
 
@@ -1684,6 +1706,7 @@
       const vacationDays = new Set(monthEntries.filter((entry) => entryType(entry) === "vacation").map((entry) => entry.date)).size;
       const flexDays = new Set(monthEntries.filter((entry) => entryType(entry) === "flex").map((entry) => entry.date)).size;
       const sickDays = new Set(monthEntries.filter((entry) => entryType(entry) === "sick").map((entry) => entry.date)).size;
+      const holidayDays = new Set(monthEntries.filter((entry) => entryType(entry) === "holiday").map((entry) => entry.date)).size;
       const netTotal = round2(completeEntries.reduce((sum, entry) => sum + entryMetrics(entry).net, 0));
 
       monthOverview.innerHTML = `
@@ -1692,6 +1715,7 @@
         <div class="overview-item"><span>Urlaub</span><strong>${vacationDays}</strong></div>
         <div class="overview-item"><span>Gleittage</span><strong>${flexDays}</strong></div>
         <div class="overview-item"><span>Krank</span><strong>${sickDays}</strong></div>
+        <div class="overview-item"><span>Feiertage</span><strong>${holidayDays}</strong></div>
       `;
     }
 
@@ -1704,7 +1728,7 @@
 
       monthEntries.forEach((entry) => {
         const type = entryType(entry);
-        if (type !== "vacation" && type !== "flex" && type !== "sick") return;
+        if (type !== "vacation" && type !== "flex" && type !== "sick" && type !== "holiday") return;
         if (!typeByDate.has(entry.date)) typeByDate.set(entry.date, new Set());
         typeByDate.get(entry.date).add(type);
       });
@@ -1718,7 +1742,7 @@
         const date = new Date(year, month - 1, day);
         const iso = toIsoDate(date);
         const types = typeByDate.get(iso) || new Set();
-        const dayTypes = ["vacation", "flex", "sick"].filter((type) => types.has(type));
+        const dayTypes = ["vacation", "flex", "sick", "holiday"].filter((type) => types.has(type));
         const classes = ["calendar-day"];
         const marks = dayTypes.map(typeLabel);
 
@@ -1744,6 +1768,7 @@
             <span class="legend-item"><span class="legend-dot vacation"></span>Urlaub</span>
             <span class="legend-item"><span class="legend-dot flex"></span>Gleittag</span>
             <span class="legend-item"><span class="legend-dot sick"></span>Krank</span>
+            <span class="legend-item"><span class="legend-dot holiday"></span>Feiertag</span>
           </div>
         </div>
         <div class="calendar-grid">
