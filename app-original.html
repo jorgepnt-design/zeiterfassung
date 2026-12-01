@@ -412,6 +412,131 @@
       font-size: 0.9rem;
     }
 
+    .absence-view {
+      overflow: hidden;
+    }
+
+    .absence-controls {
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+    }
+
+    .absence-controls .field {
+      margin: 0;
+      min-width: 110px;
+    }
+
+    .absence-body {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      padding: 18px;
+    }
+
+    .absence-group {
+      min-width: 0;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #fff;
+    }
+
+    .absence-group h3 {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 0;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--line);
+      font-size: 0.98rem;
+    }
+
+    .absence-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .absence-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      padding: 11px 14px;
+      border: 0;
+      border-bottom: 1px solid var(--line);
+      background: transparent;
+      color: var(--text);
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .absence-list li:last-child .absence-row {
+      border-bottom: 0;
+    }
+
+    .absence-row:hover {
+      background: #f8fafc;
+    }
+
+    .absence-range {
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .absence-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+      color: var(--muted);
+      font-size: 0.88rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .absence-tag {
+      padding: 2px 8px;
+      border: 1px solid #c7d2fe;
+      border-radius: 999px;
+      background: #eef2ff;
+      color: #3730a3;
+      font-size: 0.74rem;
+      font-weight: 900;
+    }
+
+    .absence-empty {
+      margin: 0;
+      padding: 14px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .overview-item small {
+      display: block;
+      margin-top: 3px;
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+
+    @media (max-width: 900px) {
+      .absence-body {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .absence-row {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+      }
+    }
+
     .actions {
       display: flex;
       gap: 10px;
@@ -1017,15 +1142,16 @@
         <p class="subtitle">Arbeitszeiten eintragen, Pausenabzug berechnen und als Excel-kompatible CSV exportieren.</p>
       </div>
       <div class="toolbar">
-        <div class="build-info" id="buildInfo">Build 2026-12-01-1440</div>
+        <div class="build-info" id="buildInfo">Build 2026-12-01-1500</div>
         <div class="userbar" id="userBar"></div>
+        <button class="btn btn-secondary" id="absenceBtn" type="button" title="Urlaub, Gleittage und Krankheitstage anzeigen">Abwesenheiten</button>
         <button class="btn btn-secondary" id="exportBtn" type="button" title="CSV herunterladen">Export CSV</button>
         <button class="btn btn-secondary" id="logoutBtn" type="button" title="Abmelden">Abmelden</button>
         <button class="btn btn-danger" id="clearBtn" type="button" title="Alle Einträge löschen">Alles löschen</button>
       </div>
     </header>
 
-    <section class="layout">
+    <section class="layout" id="mainLayout">
       <section class="panel form-panel">
         <div class="flex-card" id="flexCard">
           <div class="flex-card-head">
@@ -1143,6 +1269,24 @@
         <div class="table-wrap" id="tableWrap"></div>
       </section>
     </section>
+
+    <section class="panel absence-view hidden" id="absenceView">
+      <div class="table-head">
+        <div>
+          <h2>Abwesenheitsübersicht</h2>
+          <p id="absenceSubtitle"></p>
+        </div>
+        <div class="absence-controls">
+          <div class="field">
+            <label for="absenceYear">Jahr</label>
+            <select id="absenceYear"></select>
+          </div>
+          <button class="btn btn-secondary" id="absenceBackBtn" type="button">Zurück</button>
+        </div>
+      </div>
+      <div class="overview" id="absenceSummary"></div>
+      <div class="absence-body" id="absenceBody"></div>
+    </section>
   </main>
 
   <script>
@@ -1214,6 +1358,16 @@
     let currentUser = null;
     let unsubscribeEntries = null;
     let unsubscribeFlex = null;
+    let absenceOpen = false;
+    let absenceYear = "";
+    const ABSENCE_TYPES = ["vacation", "flex", "sick"];
+    const mainLayout = document.getElementById("mainLayout");
+    const absenceView = document.getElementById("absenceView");
+    const absenceBtn = document.getElementById("absenceBtn");
+    const absenceYearSelect = document.getElementById("absenceYear");
+    const absenceSummary = document.getElementById("absenceSummary");
+    const absenceBody = document.getElementById("absenceBody");
+    const absenceSubtitle = document.getElementById("absenceSubtitle");
     const FLEX_DAILY_TARGET = 7.5;
     const FLEX_DEFAULT = { base: 57.41, baseDate: "2026-12-01" };
     let flexSettings = { ...FLEX_DEFAULT };
@@ -1305,6 +1459,115 @@
     function holidayName(isoDate) {
       if (!isoDate) return "";
       return hessenHolidays(Number(isoDate.slice(0, 4))).get(isoDate) || "";
+    }
+
+    function nextWorkday(isoDate) {
+      const [year, month, day] = isoDate.split("-").map(Number);
+      const date = new Date(year, month - 1, day);
+      for (let guard = 0; guard < 30; guard += 1) {
+        date.setDate(date.getDate() + 1);
+        const iso = toIsoDate(date);
+        if (isWeekday(iso) && !holidayName(iso)) return iso;
+      }
+      return "";
+    }
+
+    // Fasst aufeinanderfolgende Arbeitstage (Wochenenden und Feiertage zählen nicht als Lücke) zu Zeiträumen zusammen.
+    function absenceRanges(type, year) {
+      const dates = [...new Set(entries
+        .filter((entry) => entryType(entry) === type && entry.date && entry.date.startsWith(year))
+        .map((entry) => entry.date))].sort();
+      const ranges = [];
+      dates.forEach((date) => {
+        const last = ranges[ranges.length - 1];
+        if (last && nextWorkday(last.end) === date) {
+          last.end = date;
+          last.days += 1;
+        } else {
+          ranges.push({ start: date, end: date, days: 1 });
+        }
+      });
+      return ranges;
+    }
+
+    function dayWord(count) {
+      return count === 1 ? "1 Tag" : `${count} Tage`;
+    }
+
+    function shortDate(isoDate) {
+      return `${isoDate.slice(8, 10)}.${isoDate.slice(5, 7)}.`;
+    }
+
+    function renderAbsence() {
+      if (!absenceOpen) return;
+      const today = isoToday();
+      const years = new Set([today.slice(0, 4), String(Number(today.slice(0, 4)) + 1)]);
+      entries.forEach((entry) => {
+        if (entry.date && ABSENCE_TYPES.includes(entryType(entry))) years.add(entry.date.slice(0, 4));
+      });
+      if (!absenceYear) absenceYear = today.slice(0, 4);
+      years.add(absenceYear);
+      absenceYearSelect.innerHTML = [...years].sort()
+        .map((year) => `<option value="${year}" ${year === absenceYear ? "selected" : ""}>${year}</option>`)
+        .join("");
+
+      const summary = [];
+      const groups = [];
+      let totalDays = 0;
+      ABSENCE_TYPES.forEach((type) => {
+        const ranges = absenceRanges(type, absenceYear);
+        let taken = 0;
+        let planned = 0;
+        const allDates = new Set(entries
+          .filter((entry) => entryType(entry) === type && entry.date && entry.date.startsWith(absenceYear))
+          .map((entry) => entry.date));
+        allDates.forEach((date) => { if (date > today) planned += 1; else taken += 1; });
+        const total = taken + planned;
+        totalDays += total;
+        const label = type === "vacation" ? "Urlaub" : type === "flex" ? "Gleittage" : "Krank";
+        const detail = type === "sick"
+          ? ""
+          : `<small>${taken} genommen · ${planned} geplant</small>`;
+        summary.push(`<div class="overview-item"><span>${label}</span><strong>${dayWord(total)}</strong>${detail}</div>`);
+
+        const rows = ranges.map((range) => {
+          const text = range.start === range.end
+            ? formatDate(range.start)
+            : `${shortDate(range.start)} – ${formatDate(range.end)}`;
+          const tag = range.start > today ? '<span class="absence-tag">geplant</span>' : "";
+          return `
+            <li>
+              <button class="absence-row" type="button" data-absence-month="${range.start.slice(0, 7)}" title="Im Monat anzeigen">
+                <span class="absence-range">${text}</span>
+                <span class="absence-meta">${tag}${dayWord(range.days)}</span>
+              </button>
+            </li>
+          `;
+        }).join("");
+        groups.push(`
+          <div class="absence-group">
+            <h3><span class="type-badge ${typeBadgeClass(type)}">${typeLabel(type)}</span><span>${dayWord(total)}</span></h3>
+            ${rows ? `<ul class="absence-list">${rows}</ul>` : '<p class="absence-empty">Keine Einträge in diesem Jahr.</p>'}
+          </div>
+        `);
+      });
+
+      absenceSubtitle.textContent = totalDays
+        ? `${dayWord(totalDays)} Abwesenheit in ${absenceYear} – antippen, um den Monat zu öffnen`
+        : `Keine Abwesenheiten in ${absenceYear} eingetragen`;
+      absenceSummary.innerHTML = summary.join("");
+      absenceBody.innerHTML = groups.join("");
+    }
+
+    function setAbsenceOpen(open) {
+      absenceOpen = open;
+      mainLayout.classList.toggle("hidden", open);
+      absenceView.classList.toggle("hidden", !open);
+      absenceBtn.textContent = open ? "Zur Zeiterfassung" : "Abwesenheiten";
+      if (open) {
+        renderAbsence();
+        window.scrollTo(0, 0);
+      }
     }
 
     function flexDoc() {
@@ -1901,6 +2164,7 @@
     function render() {
       updateMonthOptions();
       renderFlexBalance();
+      renderAbsence();
       const monthEntries = getMonthEntries();
       const sorted = [...monthEntries].sort((a, b) => a.date.localeCompare(b.date) || sortValue(a).localeCompare(sortValue(b)));
       entryCount.textContent = monthEntries.length === 1 ? "1 Eintrag im Monat" : `${monthEntries.length} Einträge im Monat`;
@@ -2186,6 +2450,20 @@
 
     monthFilter.addEventListener("change", () => {
       selectedMonth = monthFilter.value || isoToday().slice(0, 7);
+      render();
+    });
+
+    absenceBtn.addEventListener("click", () => setAbsenceOpen(!absenceOpen));
+    document.getElementById("absenceBackBtn").addEventListener("click", () => setAbsenceOpen(false));
+    absenceYearSelect.addEventListener("change", () => {
+      absenceYear = absenceYearSelect.value;
+      renderAbsence();
+    });
+    absenceBody.addEventListener("click", (event) => {
+      const row = event.target.closest("[data-absence-month]");
+      if (!row) return;
+      selectedMonth = row.dataset.absenceMonth;
+      setAbsenceOpen(false);
       render();
     });
 
