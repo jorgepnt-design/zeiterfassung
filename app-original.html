@@ -646,6 +646,13 @@
       border-color: #a7cfa4;
     }
 
+    .calendar-holidays {
+      margin: 10px 0 0;
+      color: #3730a3;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+
     .calendar-mark {
       display: block;
       margin-top: 6px;
@@ -1003,7 +1010,7 @@
         <p class="subtitle">Arbeitszeiten eintragen, Pausenabzug berechnen und als Excel-kompatible CSV exportieren.</p>
       </div>
       <div class="toolbar">
-        <div class="build-info" id="buildInfo">Build 2026-12-01-1345</div>
+        <div class="build-info" id="buildInfo">Build 2026-12-01-1400</div>
         <div class="userbar" id="userBar"></div>
         <button class="btn btn-secondary" id="exportBtn" type="button" title="CSV herunterladen">Export CSV</button>
         <button class="btn btn-secondary" id="logoutBtn" type="button" title="Abmelden">Abmelden</button>
@@ -1243,6 +1250,56 @@
       return db.collection(`users/${currentUser.uid}/timeEntries`);
     }
 
+    // Gesetzliche Feiertage in Hessen, automatisch je Jahr berechnet.
+    const holidayCache = new Map();
+
+    function easterSunday(year) {
+      const a = year % 19;
+      const b = Math.floor(year / 100);
+      const c = year % 100;
+      const d = Math.floor(b / 4);
+      const e = b % 4;
+      const f = Math.floor((b + 8) / 25);
+      const g = Math.floor((b - f + 1) / 3);
+      const h = (19 * a + b - d - g + 15) % 30;
+      const i = Math.floor(c / 4);
+      const k = c % 4;
+      const l = (32 + 2 * e + 2 * i - h - k) % 7;
+      const m = Math.floor((a + 11 * h + 22 * l) / 451);
+      const month = Math.floor((h + l - 7 * m + 114) / 31);
+      const day = ((h + l - 7 * m + 114) % 31) + 1;
+      return new Date(year, month - 1, day);
+    }
+
+    function hessenHolidays(year) {
+      if (holidayCache.has(year)) return holidayCache.get(year);
+      const holidays = new Map();
+      const fixed = (month, day, name) => holidays.set(toIsoDate(new Date(year, month - 1, day)), name);
+      const easter = easterSunday(year);
+      const movable = (offset, name) => {
+        holidays.set(toIsoDate(new Date(easter.getFullYear(), easter.getMonth(), easter.getDate() + offset)), name);
+      };
+      fixed(1, 1, "Neujahr");
+      movable(-2, "Karfreitag");
+      movable(0, "Ostersonntag");
+      movable(1, "Ostermontag");
+      fixed(5, 1, "Tag der Arbeit");
+      movable(39, "Christi Himmelfahrt");
+      movable(49, "Pfingstsonntag");
+      movable(50, "Pfingstmontag");
+      movable(60, "Fronleichnam");
+      fixed(10, 3, "Tag der Deutschen Einheit");
+      fixed(12, 25, "1. Weihnachtstag");
+      fixed(12, 26, "2. Weihnachtstag");
+      holidayCache.set(year, holidays);
+      return holidays;
+    }
+
+    function holidayName(isoDate) {
+      if (!isoDate) return "";
+      return hessenHolidays(Number(isoDate.slice(0, 4))).get(isoDate) || "";
+    }
+
     function flexDoc() {
       return db.doc(`users/${currentUser.uid}/settings/flex`);
     }
@@ -1256,7 +1313,7 @@
     // Veränderung des Gleitzeitsaldos je Tag ab dem Stichtag:
     // Arbeitstag = Netto minus 7,5 h Soll (Sa/So ohne Soll), Gleittag = minus 7,5 h,
     // Urlaub, Krank, Feiertag und Tage ohne Eintrag verändern das Saldo nicht;
-    // Arbeit an einem eingetragenen Feiertag zählt voll als Plus.
+    // Arbeit an einem Feiertag (Hessen automatisch oder selbst eingetragen) zählt voll als Plus.
     function flexDeltaByDate() {
       const today = isoToday();
       const days = new Map();
@@ -1279,7 +1336,7 @@
 
       const deltas = new Map();
       days.forEach((day, date) => {
-        const target = isWeekday(date) && !day.holiday ? FLEX_DAILY_TARGET : 0;
+        const target = isWeekday(date) && !day.holiday && !holidayName(date) ? FLEX_DAILY_TARGET : 0;
         if (day.worked) deltas.set(date, day.net - target);
         else if (day.flex) deltas.set(date, -target);
       });
@@ -1706,7 +1763,11 @@
       const vacationDays = new Set(monthEntries.filter((entry) => entryType(entry) === "vacation").map((entry) => entry.date)).size;
       const flexDays = new Set(monthEntries.filter((entry) => entryType(entry) === "flex").map((entry) => entry.date)).size;
       const sickDays = new Set(monthEntries.filter((entry) => entryType(entry) === "sick").map((entry) => entry.date)).size;
-      const holidayDays = new Set(monthEntries.filter((entry) => entryType(entry) === "holiday").map((entry) => entry.date)).size;
+      const holidayDates = new Set(monthEntries.filter((entry) => entryType(entry) === "holiday").map((entry) => entry.date));
+      hessenHolidays(Number(selectedMonth.slice(0, 4))).forEach((name, date) => {
+        if (date.startsWith(selectedMonth) && isWeekday(date)) holidayDates.add(date);
+      });
+      const holidayDays = holidayDates.size;
       const netTotal = round2(completeEntries.reduce((sum, entry) => sum + entryMetrics(entry).net, 0));
 
       monthOverview.innerHTML = `
@@ -1741,7 +1802,9 @@
         const day = index + 1;
         const date = new Date(year, month - 1, day);
         const iso = toIsoDate(date);
-        const types = typeByDate.get(iso) || new Set();
+        const types = new Set(typeByDate.get(iso) || []);
+        const autoHoliday = holidayName(iso);
+        if (autoHoliday) types.add("holiday");
         const dayTypes = ["vacation", "flex", "sick", "holiday"].filter((type) => types.has(type));
         const classes = ["calendar-day"];
         const marks = dayTypes.map(typeLabel);
@@ -1754,12 +1817,18 @@
         }
 
         return `
-          <div class="${classes.join(" ")}">
+          <div class="${classes.join(" ")}"${autoHoliday ? ` title="${autoHoliday}"` : ""}>
             <span>${day}</span>
             ${marks.length ? `<span class="calendar-mark">${marks.join("<br>")}</span>` : ""}
           </div>
         `;
       });
+
+      const holidayList = [...hessenHolidays(year)]
+        .filter(([date]) => date.startsWith(selectedMonth))
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([date, name]) => `${date.slice(8, 10)}.${date.slice(5, 7)}. ${name}`)
+        .join(" · ");
 
       monthCalendar.innerHTML = `
         <div class="calendar-head">
@@ -1776,6 +1845,7 @@
           ${emptyCells.join("")}
           ${dayCells.join("")}
         </div>
+        ${holidayList ? `<p class="calendar-holidays">Feiertage (Hessen): ${holidayList}</p>` : ""}
       `;
     }
 

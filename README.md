@@ -9,6 +9,7 @@ Statische Web-App zur Arbeitszeiterfassung auf Basis des bisherigen Excel-Makros
 - Eintragen von `Urlaub`, `Gleittag`, `Krank` und `Feiertag`, auch fuer mehrere Tage auf einmal
 - Mehrtages-Eintraege fuer Urlaub/Gleittag/Krank/Feiertag speichern nur Montag bis Freitag
 - Monats-Kalender mit farblicher Anzeige von Urlaub, Gleittagen, Krankheitstagen und Feiertagen
+- Gesetzliche Feiertage in Hessen werden automatisch berechnet und im Kalender angezeigt (kein Soll im Gleitzeitsaldo)
 - Berechnung der Gesamt-Anwesenheit
 - SAP-aehnliche Pausenbewertung passend zu den geprueften ESS-Beispielen
 - Netto-Zeit wird ab mehr als `9,99 h` rot hervorgehoben
