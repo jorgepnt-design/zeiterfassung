@@ -13,6 +13,7 @@ Statische Web-App zur Arbeitszeiterfassung auf Basis des bisherigen Excel-Makros
 - SAP-aehnliche Pausenbewertung passend zu den geprueften ESS-Beispielen
 - Netto-Zeit wird ab mehr als `9,99 h` rot hervorgehoben
 - CSV-Export für Excel
+- Gleitzeitsaldo: Startwert plus taegliche Differenz zum Soll von 7,5 h (37,5 h/Woche), Gleittag zieht 7,5 h ab, manuell korrigierbar
 - App-Icon und Web-App-Manifest für Installation auf Handy/Desktop
 - Cloud-Speicherung mit Firebase Auth und Firestore
 - Konto-Login nur fuer eigene Cloud-Daten und Zugriff von mehreren Geraeten

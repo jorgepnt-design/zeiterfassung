@@ -337,6 +337,81 @@
       color: var(--danger);
     }
 
+    .flex-card {
+      margin-bottom: 18px;
+      padding: 12px 14px;
+      border: 1px solid #cfe7d3;
+      border-radius: var(--radius);
+      background: #eef8f0;
+    }
+
+    .flex-card.negative {
+      border-color: #f0d0d0;
+      background: var(--danger-soft);
+    }
+
+    .flex-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .flex-card-label {
+      display: block;
+      color: var(--muted);
+      font-size: 0.76rem;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+
+    .flex-card-value {
+      display: block;
+      margin-top: 4px;
+      color: var(--success);
+      font-size: 1.5rem;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .flex-card.negative .flex-card-value {
+      color: var(--danger);
+    }
+
+    .flex-card-note {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .flex-edit {
+      display: none;
+      margin-top: 10px;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .flex-edit.visible {
+      display: flex;
+    }
+
+    .flex-edit input {
+      flex: 1 1 110px;
+      min-width: 0;
+      min-height: 38px;
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      font: inherit;
+    }
+
+    .flex-edit .btn {
+      min-height: 38px;
+      padding: 8px 12px;
+      font-size: 0.9rem;
+    }
+
     .actions {
       display: flex;
       gap: 10px;
@@ -912,7 +987,7 @@
         <p class="subtitle">Arbeitszeiten eintragen, Pausenabzug berechnen und als Excel-kompatible CSV exportieren.</p>
       </div>
       <div class="toolbar">
-        <div class="build-info" id="buildInfo">Build 2026-11-03-1418</div>
+        <div class="build-info" id="buildInfo">Build 2026-12-01-1330</div>
         <div class="userbar" id="userBar"></div>
         <button class="btn btn-secondary" id="exportBtn" type="button" title="CSV herunterladen">Export CSV</button>
         <button class="btn btn-secondary" id="logoutBtn" type="button" title="Abmelden">Abmelden</button>
@@ -922,6 +997,22 @@
 
     <section class="layout">
       <section class="panel form-panel">
+        <div class="flex-card" id="flexCard">
+          <div class="flex-card-head">
+            <div>
+              <span class="flex-card-label">Gleitzeitsaldo</span>
+              <strong class="flex-card-value" id="flexValue">–</strong>
+            </div>
+            <button class="link-btn" id="flexEditBtn" type="button">Korrigieren</button>
+          </div>
+          <p class="flex-card-note" id="flexNote">Soll 7,50 h pro Arbeitstag (37,5 h/Woche)</p>
+          <div class="flex-edit" id="flexEdit">
+            <input id="flexInput" type="text" inputmode="decimal" aria-label="Aktuelles Gleitzeitsaldo in Stunden" placeholder="z. B. 57,41" />
+            <button class="btn btn-primary" id="flexSaveBtn" type="button">Speichern</button>
+            <button class="btn btn-secondary" id="flexCancelBtn" type="button">Abbrechen</button>
+          </div>
+        </div>
+
         <div class="panel-title">
           <h2 id="formTitle">Neuer Eintrag</h2>
           <span class="today" id="todayLabel"></span>
@@ -1091,6 +1182,15 @@
     let entries = [];
     let currentUser = null;
     let unsubscribeEntries = null;
+    let unsubscribeFlex = null;
+    const FLEX_DAILY_TARGET = 7.5;
+    const FLEX_DEFAULT = { base: 57.41, baseDate: "2026-12-01" };
+    let flexSettings = { ...FLEX_DEFAULT };
+    const flexCard = document.getElementById("flexCard");
+    const flexValue = document.getElementById("flexValue");
+    const flexNote = document.getElementById("flexNote");
+    const flexEdit = document.getElementById("flexEdit");
+    const flexInput = document.getElementById("flexInput");
     let storageMode = "cloud";
     let selectedMonth = isoToday().slice(0, 7);
 
@@ -1124,6 +1224,123 @@
 
     function entriesCollection() {
       return db.collection(`users/${currentUser.uid}/timeEntries`);
+    }
+
+    function flexDoc() {
+      return db.doc(`users/${currentUser.uid}/settings/flex`);
+    }
+
+    function isWeekday(isoDate) {
+      const [year, month, day] = isoDate.split("-").map(Number);
+      const weekday = new Date(year, month - 1, day).getDay();
+      return weekday >= 1 && weekday <= 5;
+    }
+
+    // Veränderung des Gleitzeitsaldos je Tag ab dem Stichtag:
+    // Arbeitstag = Netto minus 7,5 h Soll (Sa/So ohne Soll), Gleittag = minus 7,5 h,
+    // Urlaub, Krank und Tage ohne Eintrag verändern das Saldo nicht.
+    function flexDeltaByDate() {
+      const today = isoToday();
+      const days = new Map();
+      entries.forEach((entry) => {
+        if (!entry.date || entry.date < flexSettings.baseDate || entry.date > today) return;
+        const day = days.get(entry.date) || { net: 0, worked: false, flex: false };
+        if (isWorkEntry(entry)) {
+          const metrics = entryMetrics(entry);
+          if (metrics.complete) {
+            day.net += metrics.net;
+            day.worked = true;
+          }
+        } else if (entryType(entry) === "flex") {
+          day.flex = true;
+        }
+        days.set(entry.date, day);
+      });
+
+      const deltas = new Map();
+      days.forEach((day, date) => {
+        const target = isWeekday(date) ? FLEX_DAILY_TARGET : 0;
+        if (day.worked) deltas.set(date, day.net - target);
+        else if (day.flex) deltas.set(date, -target);
+      });
+      return deltas;
+    }
+
+    function flexDeltaTotal() {
+      let total = 0;
+      flexDeltaByDate().forEach((delta) => { total += delta; });
+      return total;
+    }
+
+    function formatSigned(value) {
+      const rounded = round2(value);
+      const sign = rounded > 0 ? "+" : rounded < 0 ? "−" : "±";
+      return `${sign}${formatNumber(Math.abs(rounded))} h`;
+    }
+
+    function renderFlexBalance() {
+      const deltas = flexDeltaByDate();
+      let total = Number(flexSettings.base) || 0;
+      deltas.forEach((delta) => { total += delta; });
+      total = round2(total);
+      flexValue.textContent = formatSigned(total);
+      flexCard.classList.toggle("negative", total < 0);
+      const todayDelta = deltas.get(isoToday());
+      const todayText = todayDelta === undefined ? "" : ` · Heute ${formatSigned(todayDelta)}`;
+      flexNote.textContent = `Soll 7,50 h pro Arbeitstag (37,5 h/Woche)${todayText}`;
+    }
+
+    function parseHoursInput(text) {
+      const cleaned = String(text || "").trim().replace(/\s|h/gi, "").replace("−", "-").replace(",", ".");
+      if (!/^[+-]?\d+(\.\d+)?$/.test(cleaned)) return null;
+      return Number(cleaned);
+    }
+
+    function closeFlexEdit() {
+      flexEdit.classList.remove("visible");
+    }
+
+    async function saveFlexCorrection() {
+      const wanted = parseHoursInput(flexInput.value);
+      if (wanted === null) {
+        showError("Bitte das Gleitzeitsaldo als Zahl eingeben, z. B. 57,41 oder -3,50.");
+        return;
+      }
+      if (!currentUser) return;
+      showError("");
+      // Startwert so setzen, dass das angezeigte Saldo genau dem eingegebenen Wert entspricht.
+      const next = {
+        base: round2(wanted - flexDeltaTotal()),
+        baseDate: flexSettings.baseDate
+      };
+      flexSettings = next;
+      renderFlexBalance();
+      closeFlexEdit();
+      try {
+        await flexDoc().set({ ...next, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      } catch (error) {
+        showError(`Gleitzeitsaldo konnte nicht gespeichert werden: ${error.message || error}`);
+      }
+    }
+
+    function subscribeFlex() {
+      if (unsubscribeFlex) unsubscribeFlex();
+      unsubscribeFlex = flexDoc().onSnapshot((snapshot) => {
+        const data = snapshot.exists ? snapshot.data() : null;
+        if (data && typeof data.base === "number" && typeof data.baseDate === "string") {
+          flexSettings = { base: data.base, baseDate: data.baseDate };
+        } else {
+          flexSettings = { ...FLEX_DEFAULT };
+          if (!snapshot.metadata.fromCache) {
+            flexDoc().set({ ...FLEX_DEFAULT, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true })
+              .catch((error) => debug(`Gleitzeit-Startwert nicht gespeichert: ${error.message || error}`));
+          }
+        }
+        renderFlexBalance();
+      }, (error) => {
+        debug(`Gleitzeitsaldo konnte nicht geladen werden: ${error.message || error}`);
+        renderFlexBalance();
+      });
     }
 
     function showLogin(message = "", type = "") {
@@ -1568,6 +1785,7 @@
 
     function render() {
       updateMonthOptions();
+      renderFlexBalance();
       const monthEntries = getMonthEntries();
       const sorted = [...monthEntries].sort((a, b) => a.date.localeCompare(b.date) || sortValue(a).localeCompare(sortValue(b)));
       entryCount.textContent = monthEntries.length === 1 ? "1 Eintrag im Monat" : `${monthEntries.length} Einträge im Monat`;
@@ -1703,6 +1921,7 @@
       currentUser = user;
       await migrateLocalEntries();
       subscribeEntries();
+      subscribeFlex();
       showApp();
     }
 
@@ -1855,6 +2074,23 @@
       render();
     });
 
+    document.getElementById("flexEditBtn").addEventListener("click", () => {
+      const open = flexEdit.classList.toggle("visible");
+      if (open) {
+        flexInput.value = formatNumber(round2((Number(flexSettings.base) || 0) + flexDeltaTotal()));
+        flexInput.focus();
+        flexInput.select();
+      }
+    });
+    document.getElementById("flexSaveBtn").addEventListener("click", saveFlexCorrection);
+    document.getElementById("flexCancelBtn").addEventListener("click", closeFlexEdit);
+    flexInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        saveFlexCorrection();
+      }
+    });
+
     document.getElementById("resetBtn").addEventListener("click", resetForm);
     document.getElementById("exportBtn").addEventListener("click", exportCsv);
     document.getElementById("logoutBtn").addEventListener("click", () => {
@@ -1905,6 +2141,11 @@
         unsubscribeEntries();
         unsubscribeEntries = null;
       }
+      if (unsubscribeFlex) {
+        unsubscribeFlex();
+        unsubscribeFlex = null;
+      }
+      flexSettings = { ...FLEX_DEFAULT };
       entries = [];
       currentUser = user;
 
