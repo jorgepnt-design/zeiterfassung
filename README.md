@@ -11,6 +11,7 @@ Statische Web-App zur Arbeitszeiterfassung auf Basis des bisherigen Excel-Makros
 - Monats-Kalender mit farblicher Anzeige von Urlaub, Gleittagen, Krankheitstagen und Feiertagen
 - Gesetzliche Feiertage in Hessen werden automatisch berechnet und im Kalender angezeigt (kein Soll im Gleitzeitsaldo)
 - Abwesenheitsuebersicht pro Jahr: Urlaub, Gleittage und Krankheitstage als Zeitraeume, genommen und geplant
+- Schulferien in Hessen sind im Kalender markiert (feste Termine bis Sommer 2030, Liste `SCHOOL_HOLIDAYS` in `app-original.html`)
 - Berechnung der Gesamt-Anwesenheit
 - SAP-aehnliche Pausenbewertung passend zu den geprueften ESS-Beispielen
 - Netto-Zeit wird ab mehr als `9,99 h` rot hervorgehoben

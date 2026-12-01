@@ -707,6 +707,17 @@
       background: #6366f1;
     }
 
+    .legend-dot.school {
+      width: 16px;
+      height: 6px;
+      border-radius: 3px;
+      background: #facc15;
+    }
+
+    .calendar-day.school {
+      box-shadow: inset 0 -5px 0 #facc15;
+    }
+
     .calendar-grid {
       display: grid;
       grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -774,6 +785,13 @@
     .calendar-holidays {
       margin: 10px 0 0;
       color: #3730a3;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+
+    .calendar-school {
+      margin: 6px 0 0;
+      color: #854d0e;
       font-size: 0.82rem;
       font-weight: 700;
     }
@@ -1142,7 +1160,7 @@
         <p class="subtitle">Arbeitszeiten eintragen, Pausenabzug berechnen und als Excel-kompatible CSV exportieren.</p>
       </div>
       <div class="toolbar">
-        <div class="build-info" id="buildInfo">Build 2026-12-01-1500</div>
+        <div class="build-info" id="buildInfo">Build 2026-12-01-1515</div>
         <div class="userbar" id="userBar"></div>
         <button class="btn btn-secondary" id="absenceBtn" type="button" title="Urlaub, Gleittage und Krankheitstage anzeigen">Abwesenheiten</button>
         <button class="btn btn-secondary" id="exportBtn" type="button" title="CSV herunterladen">Export CSV</button>
@@ -1568,6 +1586,35 @@
         renderAbsence();
         window.scrollTo(0, 0);
       }
+    }
+
+    // Schulferien in Hessen (erster und letzter Ferientag), Quelle: Hessisches Kultusministerium.
+    // Feste Termine bis Sommer 2030; danach müssen neue Termine ergänzt werden.
+    const SCHOOL_HOLIDAYS = [
+      ["2025-12-22", "2026-01-10", "Weihnachtsferien"],
+      ["2026-03-30", "2026-04-10", "Osterferien"],
+      ["2026-06-29", "2026-08-07", "Sommerferien"],
+      ["2026-10-05", "2026-10-17", "Herbstferien"],
+      ["2026-12-23", "2027-01-12", "Weihnachtsferien"],
+      ["2027-03-22", "2027-04-02", "Osterferien"],
+      ["2027-06-28", "2027-08-06", "Sommerferien"],
+      ["2027-10-04", "2027-10-16", "Herbstferien"],
+      ["2027-12-23", "2028-01-11", "Weihnachtsferien"],
+      ["2028-04-03", "2028-04-14", "Osterferien"],
+      ["2028-07-03", "2028-08-11", "Sommerferien"],
+      ["2028-10-09", "2028-10-20", "Herbstferien"],
+      ["2028-12-27", "2029-01-12", "Weihnachtsferien"],
+      ["2029-03-29", "2029-04-13", "Osterferien"],
+      ["2029-07-16", "2029-08-24", "Sommerferien"],
+      ["2029-10-15", "2029-10-26", "Herbstferien"],
+      ["2029-12-24", "2030-01-11", "Weihnachtsferien"],
+      ["2030-04-08", "2030-04-22", "Osterferien"],
+      ["2030-07-22", "2030-08-30", "Sommerferien"]
+    ];
+
+    function schoolHolidayName(isoDate) {
+      const hit = SCHOOL_HOLIDAYS.find(([start, end]) => isoDate >= start && isoDate <= end);
+      return hit ? hit[2] : "";
     }
 
     function flexDoc() {
@@ -2092,6 +2139,8 @@
         const classes = ["calendar-day"];
         const marks = dayTypes.map(typeLabel);
 
+        const schoolHoliday = schoolHolidayName(iso);
+        if (schoolHoliday) classes.push("school");
         if (isWeekend(date)) classes.push("weekend");
         if (dayTypes.length > 1) {
           classes.push("mixed");
@@ -2100,7 +2149,7 @@
         }
 
         return `
-          <div class="${classes.join(" ")}"${autoHoliday ? ` title="${autoHoliday}"` : ""}>
+          <div class="${classes.join(" ")}"${autoHoliday || schoolHoliday ? ` title="${[autoHoliday, schoolHoliday].filter(Boolean).join(" · ")}"` : ""}>
             <span>${day}</span>
             ${marks.length ? `<span class="calendar-mark">${marks.join("<br>")}</span>` : ""}
           </div>
@@ -2113,6 +2162,13 @@
         .map(([date, name]) => `${date.slice(8, 10)}.${date.slice(5, 7)}. ${name}`)
         .join(" · ");
 
+      const monthStart = `${selectedMonth}-01`;
+      const monthEnd = `${selectedMonth}-${String(daysInMonth).padStart(2, "0")}`;
+      const schoolList = SCHOOL_HOLIDAYS
+        .filter(([start, end]) => start <= monthEnd && end >= monthStart)
+        .map(([start, end, name]) => `${name} ${shortDate(start)}${start.slice(0, 4) !== end.slice(0, 4) ? start.slice(0, 4) : ""} – ${shortDate(end)}${end.slice(0, 4)}`)
+        .join(" · ");
+
       monthCalendar.innerHTML = `
         <div class="calendar-head">
           <h3>Monats-Kalender</h3>
@@ -2121,6 +2177,7 @@
             <span class="legend-item"><span class="legend-dot flex"></span>Gleittag</span>
             <span class="legend-item"><span class="legend-dot sick"></span>Krank</span>
             <span class="legend-item"><span class="legend-dot holiday"></span>Feiertag</span>
+            <span class="legend-item"><span class="legend-dot school"></span>Schulferien</span>
           </div>
         </div>
         <div class="calendar-grid">
@@ -2129,6 +2186,7 @@
           ${dayCells.join("")}
         </div>
         ${holidayList ? `<p class="calendar-holidays">Feiertage (Hessen): ${holidayList}</p>` : ""}
+        ${schoolList ? `<p class="calendar-school">Schulferien (Hessen): ${schoolList}</p>` : ""}
       `;
     }
 
