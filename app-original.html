@@ -718,6 +718,25 @@
       box-shadow: inset 0 -5px 0 #facc15;
     }
 
+    .calendar-day.is-today {
+      outline: 3px solid #111827;
+      outline-offset: -2px;
+    }
+
+    .calendar-day.is-today > span:first-child {
+      display: inline-block;
+      min-width: 1.75em;
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: #111827;
+      color: #fff;
+      text-align: center;
+    }
+
+    .legend-dot.today-dot {
+      background: #111827;
+    }
+
     .calendar-grid {
       display: grid;
       grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -1160,7 +1179,7 @@
         <p class="subtitle">Arbeitszeiten eintragen, Pausenabzug berechnen und als Excel-kompatible CSV exportieren.</p>
       </div>
       <div class="toolbar">
-        <div class="build-info" id="buildInfo">Build 2026-12-01-1515</div>
+        <div class="build-info" id="buildInfo">Build 2026-12-02-0730</div>
         <div class="userbar" id="userBar"></div>
         <button class="btn btn-secondary" id="absenceBtn" type="button" title="Urlaub, Gleittage und Krankheitstage anzeigen">Abwesenheiten</button>
         <button class="btn btn-secondary" id="exportBtn" type="button" title="CSV herunterladen">Export CSV</button>
@@ -2141,6 +2160,7 @@
 
         const schoolHoliday = schoolHolidayName(iso);
         if (schoolHoliday) classes.push("school");
+        if (iso === isoToday()) classes.push("is-today");
         if (isWeekend(date)) classes.push("weekend");
         if (dayTypes.length > 1) {
           classes.push("mixed");
@@ -2178,6 +2198,7 @@
             <span class="legend-item"><span class="legend-dot sick"></span>Krank</span>
             <span class="legend-item"><span class="legend-dot holiday"></span>Feiertag</span>
             <span class="legend-item"><span class="legend-dot school"></span>Schulferien</span>
+            <span class="legend-item"><span class="legend-dot today-dot"></span>Heute</span>
           </div>
         </div>
         <div class="calendar-grid">
