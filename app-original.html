@@ -1179,7 +1179,7 @@
         <p class="subtitle">Arbeitszeiten eintragen, Pausenabzug berechnen und als Excel-kompatible CSV exportieren.</p>
       </div>
       <div class="toolbar">
-        <div class="build-info" id="buildInfo">Build 2026-12-02-0730</div>
+        <div class="build-info" id="buildInfo">Build 2026-12-02-1135</div>
         <div class="userbar" id="userBar"></div>
         <button class="btn btn-secondary" id="absenceBtn" type="button" title="Urlaub, Gleittage und Krankheitstage anzeigen">Abwesenheiten</button>
         <button class="btn btn-secondary" id="exportBtn" type="button" title="CSV herunterladen">Export CSV</button>
@@ -1531,6 +1531,11 @@
       return count === 1 ? "1 Tag" : `${count} Tage`;
     }
 
+    function weekdayShortDate(isoDate) {
+      const [year, month, day] = isoDate.split("-").map(Number);
+      return `${weekdaysShort[new Date(year, month - 1, day).getDay()]} ${shortDate(isoDate)}`;
+    }
+
     function shortDate(isoDate) {
       return `${isoDate.slice(8, 10)}.${isoDate.slice(5, 7)}.`;
     }
@@ -1569,8 +1574,8 @@
 
         const rows = ranges.map((range) => {
           const text = range.start === range.end
-            ? formatDate(range.start)
-            : `${shortDate(range.start)} – ${formatDate(range.end)}`;
+            ? weekdayShortDate(range.start)
+            : `${weekdayShortDate(range.start)} – ${weekdayShortDate(range.end)}`;
           const tag = range.start > today ? '<span class="absence-tag">geplant</span>' : "";
           return `
             <li>
